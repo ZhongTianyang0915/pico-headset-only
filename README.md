@@ -45,12 +45,18 @@ The setting applies to **headset-only mode**. PICO Connect still decides how a n
 
 On the development laptop, switching straight from two displays to the 4K extension alone led to three failed restarts of the stream. Direct 1440p switching also failed intermittently. This version first makes PICO primary while both screens are active, waits for streaming, then disables the internal panel. A 4K request follows after at least 3.5 seconds if two render markers follow a new stream start, or if three distinct markers span at least two seconds of continuous rendering. With live video but insufficient evidence it waits 12 seconds. Stale stream activity can trigger restoration after a reconnection grace period.
 
-In a 30-second trial, the app requested 4K **4.0 seconds after the panel went off**. The complete transition took about 14 seconds, including the primary display change. Hardware testing used Windows 11, Intel Arc B390, PICO Connect 20.6.7 and Space Pro over USB. Windows and PICO logs confirmed 4K streaming and timed restoration. **Dual 4K, physical unplug recovery and long-duration stability of this build remain unverified.**
+In an earlier 30-second trial, the app requested 4K **4.0 seconds after the panel went off**. The complete transition took about 14 seconds, including the primary display change. Hardware testing used Windows 11, Intel Arc B390, PICO Connect 20.6.7 and Space Pro over USB. Windows and PICO logs confirmed 4K streaming and timed restoration. **Dual 4K, physical unplug recovery and long-duration stability of this build remain unverified.**
+
+### When the desktop is still
+
+After a real frame establishes the stream, a still desktop may produce no new render markers. The monitor now checks for recent clock replies and repeated, current desktop statistics from the same display at the active resolution. When both continue, the laptop panel stays off. A clock reply alone only covers a short gap. Statistics cannot trigger the initial switch or the 4K upgrade.
+
+USB loss, explicit stream termination and a loss of activity still lead to recovery. The 30-second **Test-30s.cmd** trial still ends on schedule. These signals cannot prove that the headset is displaying the right pixels. If the image freezes while both indicators keep updating, hold **Ctrl + Alt + F9** for a second to restore the laptop screen.
 
 ## Troubleshooting and removal
 
 - If Check fails, confirm USB data mode and extended display mode. This build recognizes the PICO virtual monitor ID `BTD0001`, USB vendor `2D40` and product IDs `00C1`, `00C5`, `00CE`. Other headsets, Wi-Fi-only streaming and extra displays are outside the tested setup.
-- The tool reads recent render markers from `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log`. A PICO update, missing logs or delayed log writes may prevent switching or cause early restoration.
+- The tool reads recent render and clock markers from `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log`. It checks local desktop statistics in `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` or the equivalent PICO Connect folder. The utility does not transmit these logs. A PICO update, missing logs or delayed log writes may prevent switching or cause early restoration.
 - If F7 is taken, use **Toggle.cmd**. The optional shortcut script checks common shortcut locations and skips the hotkey on a detected conflict. The two shortcut launchers use Windows PowerShell with process-only execution policy bypass. They do not change the system policy.
 - The app and its recovery helper exit on restore. No administrator rights, network service or ADB login are required by this utility. The executable is unsigned. To build and test locally, run **Build.cmd** and **Run-Tests.cmd**. The offline tests never change the display layout.
 - To uninstall, restore the laptop, run **Remove-Shortcuts.cmd**, then delete the extracted folder. Settings and a local diagnostic log live in `%LOCALAPPDATA%\PicoHeadsetOnly`. Delete that folder only if you want to discard them.
@@ -106,12 +112,18 @@ Independent utility. No affiliation with PICO or Microsoft.
 
 开发机上，直接从双屏切到仅保留 4K 虚拟屏时，三次未能及时重建串流。直接切到 1440p 也曾失败。新版先在两块屏幕都亮着时将 PICO 设为主屏，等待串流恢复后再关内屏。升至 4K 前至少等待 3.5 秒，检测到新串流启动后的两次画面更新，或至少两秒内持续出现三次画面更新，即可发出请求。画面仍有更新但不满足快速切换条件时，等待约 12 秒。重连宽限期后长时间没有画面更新，工具会尝试恢复内屏。
 
-在 Windows 11、Intel Arc B390、PICO 互联 20.6.7、Space Pro USB 连接环境中，本版在一次 30 秒测试中，关内屏后约 **4 秒**发出 4K 请求。算上切换主屏，从启动到 4K 生效共约 14 秒。Windows 和 PICO 日志确认 4K 串流成功，计时结束后内屏恢复。**尚未验证双 4K、此版本的实际拔线恢复与长时间稳定性。**
+此前在 Windows 11、Intel Arc B390、PICO 互联 20.6.7 和 Space Pro USB 连接环境下进行的 30 秒测试中，关内屏后约 **4 秒**发出 4K 请求。算上切换主屏，从启动到 4K 生效共约 14 秒。Windows 和 PICO 日志确认 4K 串流成功，计时结束后内屏恢复。**尚未验证双 4K、此版本的实际拔线恢复与长时间稳定性。**
+
+### 画面静止时
+
+确认串流已经产生画面后，如果桌面静止，可能长时间没有新的画面更新记录。工具会检查近期的时钟响应，以及同一显示器、同一分辨率的桌面串流统计是否持续更新。两项条件都满足时，笔记本内屏会保持关闭。仅有时钟响应只能短暂延长等待。统计数据不能单独触发首次切换或升至 4K。
+
+USB 断开、明确停止串流或活动信号失效时仍会恢复内屏。**Test-30s.cmd** 仍会在 30 秒后自动结束。程序无法直接验证头显最终显示的画面。如果画面卡死但两类信号仍在更新，请按住 **Ctrl + Alt + F9** 一秒，手动恢复内屏。
 
 ### 排查和卸载
 
 - 请确认使用 USB 数据连接与扩展模式。当前识别虚拟屏幕型号 `BTD0001`，USB 厂商 ID 为 `2D40`，产品 ID 为 `00C1`、`00C5` 或 `00CE`。其他头显、纯无线串流及额外显示器不在测试范围内。
-- 工具读取 `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log` 中最近的画面更新记录。PICO 互联升级、日志缺失或延迟写入都可能导致无法切换或提前恢复。
+- 工具读取 `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log` 中最近的画面更新及时钟记录，并检查 `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` 或 PICO Connect 同名目录中的桌面串流统计，不上传这些日志。PICO 互联升级、日志缺失或延迟写入都可能导致无法切换或提前恢复。
 - F7 被占用时请用 **Toggle.cmd**。快捷方式脚本检查常用位置，发现冲突时会跳过快捷键。安装和移除脚本仅为当前 Windows PowerShell 进程临时指定执行策略，不更改系统策略。
 - 恢复后程序和辅助进程都会退出。工具无需管理员权限、网络服务或 ADB 登录。程序未签名，可运行 **Build.cmd** 和 **Run-Tests.cmd** 在本地编译和测试。离线测试不会更改显示配置。
 - 卸载时先恢复内屏，运行 **Remove-Shortcuts.cmd**，再删除解压文件夹。偏好和诊断日志保存在 `%LOCALAPPDATA%\PicoHeadsetOnly`，如需清除可自行删除该文件夹。

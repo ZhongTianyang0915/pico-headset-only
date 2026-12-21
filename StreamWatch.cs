@@ -22,7 +22,84 @@ internal sealed class StreamWatch
     }
 
     readonly DateTime boundary;
-    DateTime lastFrame, lastStart, lastStop;
+    DateTime lastFrame, lastStart, lastStop, lastClock;
+
+    // Match desktop telemetry to the one active display while real frames are
+    // still arriving. The opaque session token is never written to disk.
+    string desktopToken;
+    int boundWidth,boundHeight;
+    DateTime sampleTime,previousSample;
+    static readonly System.Text.RegularExpressions.Regex Stats =
+        new System.Text.RegularExpressions.Regex(
+            @"\bvideo_stream_stats\s*\{\s*description:\s*""([0-9]{1,20})(?:\\000)?""[^}\r\n]{0,1024}?\bwidth:\s*(\d{1,5})\s+height:\s*(\d{1,5})\b",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    void InvalidateDesktop()
+    {
+        desktopToken=null;
+        sampleTime=previousSample=DateTime.MinValue;
+    }
+    internal void ObserveStats(string text,DateTime now,int width,int height)
+    {
+        if(width!=boundWidth || height!=boundHeight) {
+            InvalidateDesktop();
+            boundWidth=width; boundHeight=height;
+        }
+        if(lastFrame<=boundary || lastFrame<=lastStop || lastFrame<lastStart ||
+           !((width==3840 && height==2160) || (width==2560 && height==1440)))return;
+        string w=width.ToString(CultureInfo.InvariantCulture),h=height.ToString(CultureInfo.InvariantCulture);
+        foreach(string line in text.Split('\n')) {
+            if(line.Length<25 || line[0]!='[' ||
+               !line.Contains("NotifyReceiveEvent: receive event UpdateDesktopStreamingStatisticsEvent,") ||
+               !line.Contains("content_type: kStreamingContentDesktop"))continue;
+            DateTime at;
+            if(!DateTime.TryParseExact(line.Substring(1,23),"yyyy-MM-dd HH:mm:ss.fff",
+                CultureInfo.InvariantCulture,DateTimeStyles.None,out at))continue;
+            if(at<=boundary || at<=lastStop || at<lastStart || at<=sampleTime ||
+               at>now.AddSeconds(1) || (now-at).TotalSeconds>6)continue;
+            var match=Stats.Match(line);
+            if(!match.Success || match.Groups[2].Value!=w || match.Groups[3].Value!=h ||
+               match.NextMatch().Success)continue;
+            string token=match.Groups[1].Value;
+            if(desktopToken==null){
+                if(Math.Abs((at-lastFrame).TotalSeconds)>7)continue;
+                desktopToken=token;
+            }
+            if(token!=desktopToken)continue;
+            previousSample=sampleTime;
+            sampleTime=at;
+        }
+    }
+
+    internal void PollDesktop(DateTime now,int width,int height)
+    {
+        // Avoid reading a second log on busy desktops once the stream is bound.
+        if(desktopToken!=null && width==boundWidth && height==boundHeight &&
+           (now-lastFrame).TotalSeconds<7)return;
+        string root=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        foreach(string app in new[]{"PICO Connect TMP","PICO Connect"}){
+            string path=Path.Combine(root,app,"logs","pico_connect_sdk.log");
+            try{
+                using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+                    if(file.Length==0 || (now-File.GetLastWriteTime(path)).TotalSeconds>8)continue;
+                    file.Position=Math.Max(0,file.Length-131072);
+                    using(var reader=new StreamReader(file))ObserveStats(reader.ReadToEnd(),now,width,height);
+                }
+                if(desktopToken!=null)return;
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+
+    // USB and display layout are checked by the caller. Clock replies alone
+    // can bridge short gaps, but they also continue after video is stopped.
+    internal bool IdleGrace(DateTime now,long elapsed,long lastSeen)
+    {
+        double age=(now-lastClock).TotalSeconds;
+        if(lastSeen<=0 || lastFrame<=boundary || lastFrame<=lastStop || lastFrame<lastStart ||
+           lastClock<=lastFrame || age< -1 || age>14)return false;
+        if(elapsed-lastSeen<30000)return true;
+        return desktopToken!=null && previousSample>lastFrame && sampleTime>previousSample &&
+            (now-previousSample).TotalSeconds<=6 && (sampleTime-now).TotalSeconds<=1;
+    }
     int fresh;
     DateTime firstContinuous;
     int continuous;
@@ -54,23 +131,28 @@ internal sealed class StreamWatch
         foreach(var line in text.Split('\n'))
         {
             if(line.Length<25 || line[0]!='[')continue;
-            bool stop=line.Contains("StopDisplayStreaming: no video stream existed");
+            bool stop=line.Contains("StopDisplayStreaming: no video stream existed") ||
+                line.Contains("StopDisplayStreaming: stop_all=1") ||
+                line.Contains("ProcessPeerDisconnectFromPeerDeviceRequest:") ||
+                line.Contains("reason=USB Device Disconnected");
+            bool clock=line.Contains("clock_synchronization.cpp:") && line.Contains("ClockSync updated,");
             bool start=line.Contains("StartDisplayStreaming: {{display_id:") ||
                 (line.Contains("ProcessClientStartDisplayStreamingResponse: {request_id:") && line.Contains("Success"));
             bool frame=line.Contains("video_source_win.cpp") && line.Contains("ProcessRenderTexture:");
-            if(!frame&&!start&&!stop)continue;
+            if(!frame&&!start&&!stop&&!clock)continue;
             DateTime at;
             if(!DateTime.TryParseExact(line.Substring(1,23),"yyyy-MM-dd HH:mm:ss.fff",
                 CultureInfo.InvariantCulture,DateTimeStyles.None,out at))continue;
             if(at<=boundary || at<=lastStop || at>now.AddSeconds(1))continue;
             if(stop)
             {
-                lastStop=at;
+                lastStop=at;InvalidateDesktop();
                 fresh=0; continuous=0;
-                lastStart=lastFrame=DateTime.MinValue;
+                lastStart=lastFrame=lastClock=DateTime.MinValue;
             }
-            if(start && at>lastStart){lastStart=at;fresh=0;continuous=0;}
-            if(frame && at>lastFrame)
+            if(clock && at>lastClock)lastClock=at;
+            if(start && at>lastStart){lastStart=at;fresh=0;continuous=0;InvalidateDesktop();}
+            if(frame && at>lastFrame && (lastStop==DateTime.MinValue || lastStart>lastStop))
             {
                 if(continuous==0 || (at-lastFrame).TotalSeconds>3){continuous=0;firstContinuous=at;}
                 continuous++;
@@ -78,6 +160,6 @@ internal sealed class StreamWatch
                 if(lastStart>boundary && at>lastStart)fresh++;
             }
         }
-        return (now-lastFrame).TotalSeconds<7 && lastFrame>boundary;
+        return (now-lastFrame).TotalSeconds<7 && (now-lastFrame).TotalSeconds>=-1 && lastFrame>boundary;
     }
 }

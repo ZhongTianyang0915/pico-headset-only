@@ -77,6 +77,57 @@ class Tests
         var buffered=new StreamWatch(t);
         buffered.Read(line(1,frame)+line(2,frame)+line(6,frame),t.AddSeconds(6));
         Assert(!buffered.Upgrade(6000),"ignore gaps");
+        const string sync="clock_synchronization.cpp:245 HandleResponse: ClockSync updated,";
+        const string stats="pico_connect_external.cpp:216 NotifyReceiveEvent: receive event UpdateDesktopStreamingStatisticsEvent, {video_stream_stats { description: \"4321\\000\" width: 3840 height: 2160 } content_type: kStreamingContentDesktop}";
+        var idle=new StreamWatch(t);
+        idle.Read(line(1,frame),t.AddSeconds(1));
+        idle.ObserveStats(line(2,stats)+line(3,stats),t.AddSeconds(3),3840,2160);
+        for(int second=10;second<=180;second+=10){
+            var at=t.AddSeconds(second);
+            Assert(!idle.Read(line(second,sync),at),"clock is not a rendered frame");
+            idle.ObserveStats(line(second-1,stats)+line(second,stats),at,3840,2160);
+            Assert(idle.IdleGrace(at,second*1000,6000),"active static desktop remains enabled");
+        }
+        Assert(idle.Fresh==0,"telemetry never permits a fast 4K switch");
+        idle.Read(line(189,sync),t.AddSeconds(189));
+        idle.ObserveStats(line(179,stats)+line(180,stats),t.AddSeconds(189),3840,2160);
+        Assert(!idle.IdleGrace(t.AddSeconds(189),189000,6000),"stale statistics with clock only");
+        idle.ObserveStats(line(189,stats)+line(190,stats),t.AddSeconds(190),3840,2160);
+        Assert(idle.IdleGrace(t.AddSeconds(190),190000,6000),"current evidence after log rotation");
+        idle.Read(line(191,stop)+line(191,frame)+line(192,sync),t.AddSeconds(192));
+        idle.ObserveStats(line(191,stats)+line(192,stats),t.AddSeconds(192),3840,2160);
+        Assert(!idle.IdleGrace(t.AddSeconds(192),192000,6000),"explicit stop overrides statistics");
+        Assert(!idle.Read(line(193,frame),t.AddSeconds(194)),"late frame after a stop is ignored without restart");
+        Assert(idle.Read(line(195,start)+line(196,frame),t.AddSeconds(196)),"legitimate stop-start during display change");
+        foreach(string wrong in new[]{stats.Replace("4321","9000"),stats.Replace("3840","2560"),
+            stats.Replace("2160","1440"),stats.Replace("Desktop","Other"),stats.Replace("video_stream_stats","other_stats"),"truncated", ""}){
+            var other=new StreamWatch(t);
+            other.Read(line(1,frame)+line(2,sync),t.AddSeconds(2));
+            other.ObserveStats(line(1,stats)+line(2,stats),t.AddSeconds(2),3840,2160);
+            other.Read(line(48,sync),t.AddSeconds(48));
+            other.ObserveStats(line(47,wrong)+line(48,wrong),t.AddSeconds(48),3840,2160);
+            Assert(!other.IdleGrace(t.AddSeconds(48),48000,6000),"reject mismatched or missing telemetry");
+        }
+        var stale=new StreamWatch(t);
+        stale.Read(line(1,frame)+line(2,sync),t.AddSeconds(3));
+        stale.ObserveStats(line(2,stats)+line(3,stats),t.AddSeconds(3),3840,2160);
+        stale.ObserveStats(line(49,stats)+line(50,stats),t.AddSeconds(50),3840,2160);
+        Assert(!stale.IdleGrace(t.AddSeconds(50),50000,6000),"stats cannot replace lost clock");
+        var never=new StreamWatch(t);
+        never.Read(line(39,sync),t.AddSeconds(40));
+        never.ObserveStats(line(39,stats)+line(40,stats),t.AddSeconds(40),3840,2160);
+        Assert(!never.IdleGrace(t.AddSeconds(40),40000,0),"no frame ever established");
+        var one=new StreamWatch(t);
+        one.Read(line(1,frame),t.AddSeconds(1));
+        one.ObserveStats(line(2,stats),t.AddSeconds(2),3840,2160);
+        one.Read(line(49,sync),t.AddSeconds(50));
+        one.ObserveStats(line(49,stats)+line(49,stats),t.AddSeconds(50),3840,2160);
+        Assert(!one.IdleGrace(t.AddSeconds(50),50000,6000),"duplicate event cannot provide continuing activity");
+        one.ObserveStats(line(55,stats)+line(56,stats),t.AddSeconds(50),3840,2160);
+        Assert(!one.IdleGrace(t.AddSeconds(50),50000,6000),"future events rejected");
+        one.ObserveStats(line(49,stats)+line(50,stats),t.AddSeconds(50),3840,2160);
+        one.Read(line(51,"ProcessPeerDisconnectFromPeerDeviceRequest:")+line(52,sync),t.AddSeconds(52));
+        Assert(!one.IdleGrace(t.AddSeconds(52),52000,6000),"disconnect wins over a later clock");
         Console.WriteLine(count+" checks passed. No display changes.");
     }
 }

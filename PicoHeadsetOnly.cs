@@ -222,6 +222,7 @@ internal static class PicoHeadsetOnly
             Stopwatch sw=Stopwatch.StartNew();
             long seen=0,next=0;
             string logged="";
+            bool idleLogged=false;
             while(!Abort(stop)){
                 long now=sw.ElapsedMilliseconds;
                 if(trial && now>=30000){Log("trial complete");break;}
@@ -231,7 +232,7 @@ internal static class PicoHeadsetOnly
                 if(logged!=active.Summary){logged=active.Summary;Log("active"+logged);}
                 if(!active.OnlyPico || !active.SamePico(old)){Log("layout changed");break;}
                 if(watch.Live()){
-                    seen=now;
+                    seen=now;idleLogged=false;
                     if(pending && watch.Upgrade(now) && active.IsQhd){
                         pending=false;
                         int upgrade=old.Single(true,true,!old.Is4K);
@@ -239,7 +240,14 @@ internal static class PicoHeadsetOnly
                         Log("4K request ms="+now+" markers="+watch.Fresh+" rc="+upgrade);
                     }
                 }
-                if(StreamWatch.Lost(now,seen)){Log("stream lost");break;}
+                var checkAt=DateTime.Now;
+                watch.PollDesktop(checkAt,active.Is4K?3840:active.IsQhd?2560:0,
+                    active.Is4K?2160:active.IsQhd?1440:0);
+                if(StreamWatch.Lost(now,seen) && !watch.IdleGrace(checkAt,now,seen)){
+                    Log("stream lost after ms="+(now-seen));break;
+                }else if(!idleLogged && now-seen>=30000 && seen>0){
+                    Log("static desktop: live clock and desktop statistics");idleLogged=true;
+                }
             }
         }finally{
             try{Restore(old);}finally{SetThreadExecutionState(0x80000000);}
