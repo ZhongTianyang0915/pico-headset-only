@@ -2,7 +2,7 @@
 
 Keep working inside PICO Space Pro while your Windows laptop screen is off. Use it at a shared desk, in a library or on a train when you want to keep your desktop out of sight or avoid powering an unused laptop panel.
 
-[〔↓ Download the Windows ZIP〕](https://github.com/ZhongTianyang0915/pico-headset-only/releases/latest/download/PICO-Headset-Only-Windows-x64.zip) · [〔→ 简体中文〕](#简体中文) · [〔→ 繁體中文〕](#繁體中文)
+[〔↓ Download the Windows ZIP〕](https://github.com/ZhongTianyang0915/pico-headset-only/releases/latest/download/PICO-Headset-Only-Windows-x64.zip) · [〔→ 简体中文〕](#简体中文)
 
 **One laptop, one USB headset, one virtual display.** Windows moves the desktop to the PICO display and disables output to the built-in panel. Keep typing and moving the mouse in the headset. The tool does not draw a black overlay, change your lock policy or turn off external monitors.
 
@@ -29,7 +29,7 @@ The switch needs the laptop panel and exactly one recognized PICO extension at 1
 
 ### Language
 
-Settings offers **Windows**, **English**, **简体中文**, and **繁體中文**. **Windows** follows your Windows display language and uses English when the language is unsupported. Choose another language to preview the settings dialog, then select Save to use it for future prompts. To rename existing Start menu shortcuts, run **Install-Shortcuts.cmd** again from the same folder. **Remove-Shortcuts.cmd** recognizes all three languages and the original English names.
+Settings offers **Windows**, **English**, **简体中文**, and **繁體中文** (Traditional Chinese). **Windows** follows your Windows display language and uses English when the language is unsupported. Choose another language to preview the settings dialog, then select Save to use it for future prompts. To rename existing Start menu shortcuts, run **Install-Shortcuts.cmd** again from the same folder. **Remove-Shortcuts.cmd** recognizes all three languages and the original English names.
 
 ### Choose a target
 
@@ -63,7 +63,7 @@ Independent utility. No affiliation with PICO or Microsoft.
 
 **戴上 PICO Space Pro 继续使用电脑，让笔记本内屏真正停止显示。** 在图书馆、共享工位或列车上，你可以减少旁人看到桌面内容的机会，也可以关掉用不到的内屏，减少屏幕耗电。整机续航改善尚未测量。
 
-[〔↓ 下载 Windows 版 ZIP〕](https://github.com/ZhongTianyang0915/pico-headset-only/releases/latest/download/PICO-Headset-Only-Windows-x64.zip) · [〔→ English〕](#pico-headset-only) · [〔→ 繁體中文〕](#繁體中文)
+[〔↓ 下载 Windows 版 ZIP〕](https://github.com/ZhongTianyang0915/pico-headset-only/releases/latest/download/PICO-Headset-Only-Windows-x64.zip) · [〔→ English〕](#pico-headset-only)
 
 工具把 Windows 桌面移到 PICO 虚拟屏幕上并停用笔记本内屏输出。你可以在头显里继续移动鼠标、输入中文。无需黑色遮罩，不修改系统锁屏策略，也不控制其他外接显示器的电源。
 
@@ -117,64 +117,3 @@ Independent utility. No affiliation with PICO or Microsoft.
 - 卸载时先恢复内屏，运行 **Remove-Shortcuts.cmd**，再删除解压文件夹。偏好和诊断日志保存在 `%LOCALAPPDATA%\PicoHeadsetOnly`，如需清除可自行删除该文件夹。
 
 本项目由个人独立开发，与 PICO 和 Microsoft 无隶属关系。
-
----
-
-## 繁體中文
-
-**戴上 PICO Space Pro 繼續使用電腦，同時關閉筆電內建螢幕。** 在圖書館、共享工作空間或火車上，可以減少旁人看到桌面的機會，也能省下閒置螢幕的耗電量。整台筆電的電池續航力變化尚未量測。
-
-[〔↓ 下載 Windows 版 ZIP〕](https://github.com/ZhongTianyang0915/pico-headset-only/releases/latest/download/PICO-Headset-Only-Windows-x64.zip) · [〔→ English〕](#pico-headset-only) · [〔→ 简体中文〕](#简体中文)
-
-工具會將 Windows 桌面移到 PICO 虛擬螢幕，並停用筆電內建螢幕的輸出。你可以在頭戴裝置裡繼續使用鍵盤和滑鼠。工具不使用黑色遮罩、不變更系統鎖定原則，也不控制其他外接螢幕的電源。
-
-> **使用私人內容前**，請先用不含敏感資訊的視窗測試。切換、還原、拔除 USB 連接線或應用程式發生錯誤時，筆電螢幕可能重新亮起。取下頭戴裝置或拔線前，請先按 **Win + L** 鎖定 Windows。
-
-### 第一次使用
-
-1. 準備一台 **Windows 11 x64** 筆電、PICO Space Pro 和 USB 資料傳輸線。在 PICO Connect 開啟桌面串流，拔除其他外接螢幕，並保持筆電上蓋開啟。
-2. 在頭戴裝置保留原本的桌面，再新增一個 **2560 × 1440 虛擬延伸螢幕**。確認兩個螢幕皆可操作。僅使用鏡像顯示時無法切換。
-3. 將下載的 ZIP 完整解壓縮到固定資料夾，執行 **Check.cmd** 檢查能否切換。若下載的是原始碼，請先執行 **Build.cmd**，由 Windows 內建的 .NET Framework 4.x C# 編譯器建置程式。
-4. 執行 **Test-30s.cmd**。切換時可能短暫黑畫面，Windows 也可能重新排列視窗。確認筆電螢幕維持關閉，頭戴裝置裡的桌面仍可接收鍵盤和滑鼠輸入。進入僅頭顯模式 30 秒後，工具會嘗試還原原本的螢幕配置。
-5. 日常使用時執行 **Toggle.cmd**，再次執行即可還原。也可執行一次 **Install-Shortcuts.cmd** 新增開始功能表捷徑與 **Ctrl + Alt + F7** 快速鍵。請保留解壓縮資料夾的位置。
-
-### 操作方式
-
-| 操作 | 方法 |
-| --- | --- |
-| 開啟或退出僅頭顯模式 | 使用開始功能表的 **PICO 僅頭顯顯示**、安裝捷徑後的 **Ctrl + Alt + F7**，或 **Toggle.cmd**。 |
-| 緊急還原 | 執行期間按住 **Ctrl + Alt + F9** 一秒，或執行 **Restore.cmd**。 |
-| 變更語言或解析度 | 開啟 **Settings.cmd** 或 **PICO 僅頭顯顯示 - 設定**，選好後儲存。 |
-| 自動還原 | 工具會偵測 USB 拔除、螢幕配置變更和串流停滯，還原可能需要幾秒。若頭戴裝置沒有畫面，可拔除資料傳輸線。若筆電螢幕仍未亮起，請按 **Win + P** 選擇「僅電腦螢幕」。 |
-
-切換時須保留筆電內建螢幕及一個可辨識的 PICO 虛擬延伸螢幕，解析度須為 1440p 或 4K。若起始配置不符，工具會取消切換。還原後，PICO Connect 可能移除虛擬延伸螢幕，下次使用前需重新新增。Windows 也可能重新排列視窗。
-
-### 語言
-
-設定提供 **Windows**、**English**、**简体中文** 和 **繁體中文**。預設使用 **Windows**，依 Windows 顯示語言決定介面語言，遇到不支援的語言時使用英文。選擇語言可立即預覽設定視窗，按「儲存」後，之後的提示會使用這個語言。若要更新開始功能表上的捷徑名稱，請從原本的安裝資料夾重新執行 **Install-Shortcuts.cmd**。**Remove-Shortcuts.cmd** 可辨識三種語言與舊版英文捷徑名稱。
-
-### 目標解析度
-
-| 選項 | 效果 |
-| --- | --- |
-| 沿用原有解析度（預設） | 嘗試維持切換前的虛擬螢幕解析度。 |
-| 1440p | 使用 2560 × 1440，降低繪製畫面的負擔。 |
-| 4K | 串流恢復後請求切換至 3840 × 2160。建議先新增 1440p 延伸螢幕，再由工具切換成 4K。 |
-
-設定只影響**僅頭顯模式**的解析度。新螢幕的初始解析度由 PICO Connect 決定。若 Windows 拒絕 4K 請求，螢幕可能維持在 1440p。若啟動時延伸螢幕已是 4K，工具會在內建螢幕仍啟用時嘗試先降至 1440p。此流程仍需進一步驗證。
-
-### 運作方式與測試範圍
-
-在開發用筆電上，直接從雙螢幕切換到只保留 4K 虛擬螢幕，曾三次無法及時重新建立串流。直接切換至 1440p 也曾失敗。工具會先保留兩個螢幕，將 PICO 設為主要螢幕，等串流恢復後再關閉內建螢幕。切換至 4K 前至少等候 3.5 秒，並確認新串流啟動後有兩次畫面更新，或至少兩秒內持續出現三次不同的畫面更新。若仍有畫面更新但未達快速切換條件，會等候約 12 秒。超過重新連線的寬限時間仍無畫面更新時，工具可能還原筆電螢幕。
-
-在 Windows 11、Intel Arc B390、PICO Connect 20.6.7 與 Space Pro USB 連線環境的一次 30 秒測試中，內建螢幕關閉約 **4 秒後**送出 4K 請求。包含切換主要螢幕在內，整段切換約 14 秒。Windows 和 PICO 記錄均顯示 4K 串流成功，計時結束後內建螢幕復原。**雙 4K、實際拔線還原和長時間穩定性仍待驗證。**
-
-### 排解問題與解除安裝
-
-- 若 **Check.cmd** 檢查失敗，請確認 USB 資料傳輸與延伸顯示模式。工具辨識的 PICO 虛擬螢幕 ID 為 `BTD0001`、USB 廠商 ID 為 `2D40`，產品 ID 為 `00C1`、`00C5` 或 `00CE`。其他頭戴裝置、純 Wi-Fi 串流及額外螢幕均不在測試範圍內。
-- 工具從 `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log` 讀取近期畫面更新記錄。PICO Connect 更新、缺少記錄或記錄寫入延遲，都可能阻礙切換或提前觸發還原。
-- 若 F7 快速鍵組合已被占用，可使用 **Toggle.cmd**。捷徑指令碼會檢查常見的捷徑位置，若偵測到衝突，會略過快速鍵設定。安裝及移除捷徑時只會暫時為目前的 Windows PowerShell 處理程序設定執行原則，不會變更系統原則。
-- 還原後，應用程式與還原輔助處理程序都會結束。此工具不需系統管理員權限、網路服務或 ADB 登入。執行檔未簽署。可執行 **Build.cmd** 與 **Run-Tests.cmd** 在本機建置與測試，離線測試不會變更螢幕配置。
-- 若要解除安裝，請先還原筆電螢幕，再執行 **Remove-Shortcuts.cmd** 並刪除解壓縮的資料夾。設定和本機診斷記錄存放在 `%LOCALAPPDATA%\PicoHeadsetOnly`，若要一併清除，可刪除該資料夾。
-
-本工具由個人獨立開發，與 PICO 或 Microsoft 無隸屬關係。
