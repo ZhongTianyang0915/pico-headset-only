@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Globalization;
 using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
@@ -11,9 +12,17 @@ internal static class PicoHeadsetOnly
     static readonly string Folder=Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData),"PicoHeadsetOnly");
     static readonly string Preference=Path.Combine(Folder,"resolution.txt");
+    static readonly string LanguagePreference=Path.Combine(Folder,"language.txt");
     static readonly string[] Modes={"keep","1440p","4k"};
-    static readonly bool Chinese=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh";
-    static string T(string en,string zh){return Chinese?zh:en;}
+    static string language=AppLanguage.Resolve("auto",CultureInfo.CurrentUICulture);
+    internal static string T(string en,string simplified,string traditional)
+    {
+        return AppLanguage.Text(language,en,simplified,traditional);
+    }
+    static string Title()
+    {
+        return T("PICO Headset Only","PICO 仅头显显示","PICO 僅頭顯顯示");
+    }
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
 
@@ -26,9 +35,9 @@ internal static class PicoHeadsetOnly
             File.AppendAllText(path,DateTime.Now.ToString("s")+" "+text+Environment.NewLine);
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    static void Tell(string text)
+    static void Tell(string text,MessageBoxIcon icon=MessageBoxIcon.Information)
     {
-        MessageBox.Show(text,"PICO Headset Only",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        MessageBox.Show(text,Title(),MessageBoxButtons.OK,icon);
     }
     internal static string ReadMode()
     {
@@ -40,38 +49,77 @@ internal static class PicoHeadsetOnly
     {
         return mode=="4k" || (mode=="keep" && initial4k);
     }
+    static string ModeLabel(string mode)
+    {
+        if(mode=="1440p")return "2560 × 1440 (1440p)";
+        if(mode=="4k")return "3840 × 2160 (4K)";
+        return T("Keep the virtual display resolution","沿用虚拟屏幕原有分辨率","沿用虛擬螢幕原有解析度");
+    }
     static void Settings()
     {
         Application.EnableVisualStyles();
         using(var f=new Form())
         {
-            f.Text=T("PICO Headset Only","PICO 仅头显显示");
             f.StartPosition=FormStartPosition.CenterScreen;
             f.FormBorderStyle=FormBorderStyle.FixedDialog;
             f.MaximizeBox=false; f.MinimizeBox=false;
             f.AutoScaleMode=AutoScaleMode.Dpi;
             f.AutoScaleDimensions=new System.Drawing.SizeF(96,96);
-            f.ClientSize=new System.Drawing.Size(460,246);
+            f.ClientSize=new System.Drawing.Size(494,328);
             f.Font=new System.Drawing.Font("Segoe UI",10);
-            var title=new Label{Text=T("Resolution in headset-only mode","仅头显模式的目标分辨率"),Left=22,Top=20,Width=412,Height=27};
-            var pick=new ComboBox{Left=22,Top=52,Width=414,DropDownStyle=ComboBoxStyle.DropDownList};
-            pick.Items.AddRange(new object[]{T("Keep the virtual display resolution","沿用虚拟屏幕原有分辨率"),"2560 × 1440  (1440p)","3840 × 2160  (4K)"});
-            pick.SelectedIndex=Array.IndexOf(Modes,ReadMode());
-            var hint=new Label{Left=22,Top=96,Width=414,Height=84,Text=T(
-                "Applies next time you switch. Start with a 1440p virtual display. For 4K, the tool waits for the stream to resume before requesting the higher resolution.",
-                "下次切换时生效。建议先在头显中添加一块 1440p 虚拟屏幕。选择 4K 时，工具会等串流恢复后再提高分辨率。")};
-            var save=new Button{Text=T("Save","保存"),Left=246,Top=189,Width=90,Height=34};
-            var cancel=new Button{Text=T("Cancel","取消"),Left=346,Top=189,Width=90,Height=34,DialogResult=DialogResult.Cancel};
+            var languageLabel=new Label{Left=22,Top=20,Width=450,Height=26};
+            var languagePick=new ComboBox{Left=22,Top=48,Width=450,DropDownStyle=ComboBoxStyle.DropDownList};
+            languagePick.Items.AddRange(new object[]{"Windows","English","简体中文","繁體中文"});
+            string savedLanguage=AppLanguage.Read(LanguagePreference);
+            languagePick.SelectedIndex=Array.IndexOf(AppLanguage.Choices,savedLanguage);
+            var resolutionLabel=new Label{Left=22,Top=99,Width=450,Height=26};
+            var resolutionPick=new ComboBox{Left=22,Top=126,Width=450,DropDownStyle=ComboBoxStyle.DropDownList};
+            string savedMode=ReadMode();
+            var hint=new Label{Left=22,Top=171,Width=450,Height=93};
+            var save=new Button{Left=282,Top=273,Width=90,Height=34};
+            var cancel=new Button{Left=382,Top=273,Width=90,Height=34,DialogResult=DialogResult.Cancel};
+            string previousLanguage=language;
+            Action refresh=delegate{
+                language=AppLanguage.Resolve(AppLanguage.Choices[languagePick.SelectedIndex],CultureInfo.CurrentUICulture);
+                f.Text=Title();
+                languageLabel.Text=T("Interface language","界面语言","介面語言");
+                resolutionLabel.Text=T("Resolution in headset-only mode","仅头显模式的目标分辨率","僅頭顯模式的目標解析度");
+                int selected=resolutionPick.SelectedIndex;
+                resolutionPick.Items.Clear();
+                foreach(string mode in Modes)resolutionPick.Items.Add(ModeLabel(mode));
+                resolutionPick.SelectedIndex=selected<0 ? Array.IndexOf(Modes,savedMode) : selected;
+                hint.Text=T(
+                    "The resolution applies the next time you switch. Start at 1440p in the headset. If you select 4K, the tool waits for streaming to resume before raising the resolution.",
+                    "分辨率在下次切换时生效。建议先在头显中将虚拟屏幕设为 1440p。若选择 4K，工具会等串流恢复后再提高分辨率。",
+                    "解析度會在下次切換時生效。建議先在頭戴裝置將虛擬螢幕設為 1440p。若選擇 4K，工具會等串流恢復後再提高解析度。");
+                save.Text=T("Save","保存","儲存");
+                cancel.Text=T("Cancel","取消","取消");
+            };
+            refresh();
+            languagePick.SelectedIndexChanged+=delegate{if(languagePick.SelectedIndex>=0)refresh();};
             save.Click+=delegate{
                 try{
-                    Directory.CreateDirectory(Folder);
-                    File.WriteAllText(Preference,Modes[pick.SelectedIndex]);
+                    string mode=Modes[resolutionPick.SelectedIndex];
+                    string choice=AppLanguage.Choices[languagePick.SelectedIndex];
+                    if(mode!=savedMode || choice!=savedLanguage)Directory.CreateDirectory(Folder);
+                    if(mode!=savedMode)File.WriteAllText(Preference,mode);
+                    if(choice!=savedLanguage)AppLanguage.Save(LanguagePreference,choice);
                     f.DialogResult=DialogResult.OK;
-                }catch(Exception e){Tell(e.Message);}
+                }catch(Exception e){
+                    Log("settings error "+e.GetType().Name);
+                    Tell(T("Could not save settings.","无法保存设置。","無法儲存設定。")+Environment.NewLine+ErrorCode(e),
+                        MessageBoxIcon.Error);
+                }
             };
-            f.Controls.AddRange(new Control[]{title,pick,hint,save,cancel});
-            f.AcceptButton=save;f.CancelButton=cancel;f.ShowDialog();
+            f.Controls.AddRange(new Control[]{languageLabel,languagePick,resolutionLabel,resolutionPick,hint,save,cancel});
+            f.AcceptButton=save;f.CancelButton=cancel;
+            if(f.ShowDialog()!=DialogResult.OK)language=previousLanguage;
         }
+    }
+
+    static string ErrorCode(Exception e)
+    {
+        return e.GetType().Name+" (0x"+e.HResult.ToString("X8",CultureInfo.InvariantCulture)+")";
     }
 
     static bool Abort(EventWaitHandle stop)
@@ -117,14 +165,19 @@ internal static class PicoHeadsetOnly
     static string Check(Layout layout)
     {
         if(!layout.Pair)return T("Keep the laptop panel and one extended PICO virtual display. Disconnect other monitors.",
-            "请只保留笔记本内屏和一块 PICO 虚拟扩展屏，断开其他显示器。");
-        if(!layout.IsQhd && !layout.Is4K)return T("Set the virtual display to 1440p or 4K.","请将虚拟屏幕设为 1440p 或 4K。");
-        if(!StreamWatch.Usb())return T("Connect Space Pro by USB.","请通过 USB 连接 Space Pro。");
+            "请只保留笔记本内屏和一块 PICO 虚拟扩展屏，断开其他显示器。",
+            "請只保留筆電內建螢幕和一個 PICO 虛擬延伸螢幕，並拔除其他螢幕。");
+        if(!layout.IsQhd && !layout.Is4K)return T("Set the virtual display to 1440p or 4K.",
+            "请将虚拟屏幕设为 1440p 或 4K。","請將虛擬螢幕設為 1440p 或 4K。");
+        if(!StreamWatch.Usb())return T("Connect Space Pro by USB.","请通过 USB 连接 Space Pro。","請透過 USB 連接 Space Pro。");
         if(!new StreamWatch(DateTime.MinValue).Live())return T("Start desktop streaming in PICO Connect. No recent render marker was found.",
-            "请在 PICO 互联中开始桌面串流。未找到近期画面记录。");
+            "请在 PICO 互联中开始桌面串流。未找到近期画面记录。",
+            "請在 PICO Connect 開始桌面串流。目前找不到近期的畫面更新記錄。");
         if(layout.Single(true,true)!=0 || layout.Single(false,true)!=0 || layout.Both(true)!=0 || layout.Promote(true)!=0 ||
             (layout.Is4K && layout.LowerVirtual(true)!=0))
-            return T("Windows could not validate the switch. Start at 1440p.","Windows 无法验证切换配置，请先设置为 1440p。");
+            return T("Windows could not validate the switch. Start at 1440p.",
+                "Windows 无法验证切换配置，请先设置为 1440p。",
+                "Windows 無法驗證切換設定。請先將虛擬螢幕設為 1440p。");
         return null;
     }
     static void Run(Layout old,EventWaitHandle stop,bool trial)
@@ -139,17 +192,18 @@ internal static class PicoHeadsetOnly
         SetThreadExecutionState(0x80000001);
         try{
             if(old.Is4K){
-                if(old.LowerVirtual(false)!=0)throw new InvalidOperationException(
-                    T("Start at 1440p and try again.","请先在头显中设为 1440p 再试。"));
+                if(old.LowerVirtual(false)!=0)throw new UserFacingException(
+                    T("Start at 1440p and try again.","请先在头显中设为 1440p 再试。","請先在頭戴裝置設為 1440p，再試一次。"));
                 for(int i=0;i<14;i++)if(Abort(stop))return;
             }
             var pair=new Layout();
             if(!pair.Pair || !pair.SamePico(old) || !pair.IsQhd || pair.Single(true,true)!=0)
-                throw new InvalidOperationException(T("The virtual display must be at 1440p for the switch.",
-                    "切换时虚拟屏幕需要处于 1440p。"));
+                throw new UserFacingException(T("The virtual display must be at 1440p for the switch.",
+                    "切换时虚拟屏幕需要处于 1440p。","切換時虛擬螢幕必須設為 1440p。"));
             if(!pair.IsPrimary){
                 if(pair.Promote(true)!=0 || pair.Promote(false)!=0)
-                    throw new InvalidOperationException(T("Could not select PICO as primary.","无法将 PICO 设为主显示器。"));
+                    throw new UserFacingException(T("Could not select PICO as primary.",
+                        "无法将 PICO 设为主显示器。","無法將 PICO 設為主要螢幕。"));
                 Log("PICO primary, panel still on");
                 var settle=new StreamWatch(DateTime.Now);
                 for(int i=0;i<54;i++){
@@ -164,7 +218,7 @@ internal static class PicoHeadsetOnly
             if(Abort(stop))return;
             var watch=new StreamWatch(DateTime.Now);
             int rc=pair.Single(true,false);
-            if(rc!=0)throw new InvalidOperationException(T("Display switch failed. ","显示切换失败。")+rc);
+            if(rc!=0)throw new UserFacingException(T("Display switch failed. ","显示切换失败。","螢幕切換失敗。")+rc);
             Stopwatch sw=Stopwatch.StartNew();
             long seen=0,next=0;
             string logged="";
@@ -196,14 +250,21 @@ internal static class PicoHeadsetOnly
     {
         string cmd=args.Length==0?"toggle":args[0];
         try{
+            language=AppLanguage.Resolve(AppLanguage.Read(LanguagePreference),CultureInfo.CurrentUICulture);
             if(cmd=="settings"){Settings();return 0;}
             if(cmd=="guard" && args.Length==2){Guard(int.Parse(args[1]));return 0;}
             if(cmd=="check" || cmd=="probe"){
                 var layout=new Layout();
-                string result=Check(layout)??T("Ready for a trial.","可以开始测试。");
-                string message=layout.Summary+Environment.NewLine+ReadMode()+Environment.NewLine+result;
-                Log(message);
-                if(cmd=="check")Tell(message);
+                string result=Check(layout)??T("Ready for a trial.","可以开始测试。","可以開始測試。");
+                string mode=ReadMode();
+                Log(layout.Summary+Environment.NewLine+mode+Environment.NewLine+result);
+                if(cmd=="check"){
+                    string displays=layout.Summary
+                        .Replace(" internal ",T(" Internal panel "," 内屏 "," 內建螢幕 "))
+                        .Replace(" other ",T(" Other display "," 其他显示器 "," 其他螢幕 "))
+                        .Replace(" unknown ",T(" Unknown display "," 未知显示器 "," 未知螢幕 "));
+                    Tell(displays.TrimStart()+Environment.NewLine+ModeLabel(mode)+Environment.NewLine+result);
+                }
                 return 0;
             }
             if(cmd!="off" && cmd!="toggle" && cmd!="test")return 2;
@@ -219,7 +280,13 @@ internal static class PicoHeadsetOnly
             return 0;
         }catch(Exception e){
             Log("error "+e.GetType().Name);
-            if(cmd!="guard" && cmd!="probe")Tell(e.Message);
+            if(cmd!="guard" && cmd!="probe"){
+                var problem=e as UserFacingException;
+                string message=problem!=null ? problem.Message :
+                    T("PICO Headset Only encountered an error.","PICO 仅头显显示遇到错误。","PICO 僅頭顯顯示發生錯誤。")+
+                    Environment.NewLine+ErrorCode(e);
+                Tell(message,MessageBoxIcon.Error);
+            }
             return 1;
         }
     }

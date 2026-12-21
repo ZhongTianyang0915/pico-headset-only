@@ -34,7 +34,8 @@ internal sealed class Layout
     {
         int s = Get(paths,i*PathSize+SourceIndex);
         if(s < 0 || s >= m || Get(modes,s*ModeSize) != 1)
-            throw new InvalidOperationException("Missing display source");
+            throw new UserFacingException(PicoHeadsetOnly.T("Windows did not report a display source.",
+                "Windows 未报告显示源。","Windows 未回報顯示來源。"));
         return s*ModeSize;
     }
     bool IsSize(int w,int h)
@@ -55,12 +56,14 @@ internal sealed class Layout
         for(int retry=0; retry<4; retry++)
         {
             if(GetDisplayConfigBufferSizes(Active,out n,out m)!=0)
-                throw new InvalidOperationException("Display query failed");
+                throw new UserFacingException(PicoHeadsetOnly.T("Could not read the display configuration.",
+                    "无法读取显示配置。","無法讀取螢幕設定。"));
             paths = new byte[n*PathSize];
             modes = new byte[m*ModeSize];
             int rc = QueryDisplayConfig(Active,ref n,paths,ref m,modes,IntPtr.Zero);
             if(rc==122) continue;
-            if(rc!=0) throw new InvalidOperationException("QueryDisplayConfig "+rc);
+            if(rc!=0)throw new UserFacingException(PicoHeadsetOnly.T("Windows could not read the display configuration.",
+                "Windows 无法读取显示配置。","Windows 無法讀取螢幕設定。")+" (QueryDisplayConfig "+rc+")");
             for(int i=0;i<n;i++)
             {
                 // DISPLAYCONFIG_TARGET_DEVICE_NAME: header, friendly name, device path.
@@ -78,7 +81,8 @@ internal sealed class Layout
             }
             return;
         }
-        throw new InvalidOperationException("Display topology is changing");
+        throw new UserFacingException(PicoHeadsetOnly.T("The display layout is changing. Try again when it settles.",
+            "显示布局正在变化，请稍后重试。","螢幕配置正在變更。請等變更完成再試一次。"));
     }
     static uint Flags(bool check) { return Supplied | AllowChanges | (check ? Validate : Apply); }
     static void Resize(byte[] p,int o,byte[] data,int source,int w,int h)

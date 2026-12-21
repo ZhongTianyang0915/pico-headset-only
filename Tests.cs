@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Globalization;
+using System.IO;
 
 class Tests
 {
@@ -9,8 +11,35 @@ class Tests
         count++;
     }
 
+    static void TestLanguage()
+    {
+        var en=CultureInfo.GetCultureInfo("en-US");
+        var simplified=CultureInfo.GetCultureInfo("zh-CN");
+        foreach(string name in new[]{"zh-TW","zh-HK","zh-MO","zh-Hant"})
+            Assert(AppLanguage.Resolve("auto",CultureInfo.GetCultureInfo(name))=="zh-Hant","traditional Windows language "+name);
+        foreach(string name in new[]{"zh-CN","zh-SG","zh-Hans","zh"})
+            Assert(AppLanguage.Resolve("auto",CultureInfo.GetCultureInfo(name))=="zh-Hans","simplified Windows language "+name);
+        Assert(AppLanguage.Resolve("",CultureInfo.GetCultureInfo("ja-JP"))=="en","unsupported Windows language");
+        Assert(AppLanguage.Resolve("invalid",simplified)=="zh-Hans","invalid override uses Windows language");
+        Assert(AppLanguage.Resolve(" en ",simplified)=="en","manual English overrides Windows language");
+        Assert(AppLanguage.Resolve("zh-hant",en)=="zh-Hant","manual Traditional Chinese overrides Windows language");
+        Assert(AppLanguage.Resolve("zh-Hans",en)=="zh-Hans","manual Simplified Chinese overrides Windows language");
+        Assert(AppLanguage.Text("en","English","简体中文","繁體中文")=="English","English message");
+        Assert(AppLanguage.Text("zh-Hans","English","简体中文","繁體中文")=="简体中文","Simplified Chinese message");
+        Assert(AppLanguage.Text("zh-Hant","English","简体中文","繁體中文")=="繁體中文","Traditional Chinese message");
+
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"language-test-"+Guid.NewGuid().ToString("N")+".txt");
+        try{
+            Assert(AppLanguage.Read(path)=="auto","first run follows Windows language");
+            AppLanguage.Save(path,"zh-Hant");
+            Assert(AppLanguage.Resolve(AppLanguage.Read(path),en)=="zh-Hant","manual language retained");
+            AppLanguage.Save(path,"auto");
+            Assert(AppLanguage.Resolve(AppLanguage.Read(path),simplified)=="zh-Hans","automatic setting replaces saved language");
+        }finally{File.Delete(path);}
+    }
     static void Main()
     {
+        TestLanguage();
         foreach(string m in new[]{"keep","1440p","4k"})
             foreach(bool original in new[]{false,true})
                 Assert(PicoHeadsetOnly.Choose4K(m,original)==(m=="keep"?original:m=="4k"),"mode "+m);
