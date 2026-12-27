@@ -37,9 +37,52 @@ class Tests
             Assert(AppLanguage.Resolve(AppLanguage.Read(path),simplified)=="zh-Hans","automatic setting replaces saved language");
         }finally{File.Delete(path);}
     }
+    static void TestPromotion()
+    {
+        var origin=new DateTime(2026,1,1);
+        var now=origin.AddSeconds(8);
+        Func<int,string,string> eventAt=(ms,s)=>"["+origin.AddMilliseconds(ms).ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)+"] "+s+"\n";
+        const string frame="video_source_win.cpp:853 ProcessRenderTexture:";
+        const string prefix="NotifyReceiveEvent: receive event UpdateDesktopStreamingStatisticsEvent, {";
+        const string suffix="content_type: kStreamingContentDesktop}";
+        const string panel="video_stream_stats { description: \"20\\000\" frame_rate: 90 width: 2880 height: 1800 } ";
+        const string pico="video_stream_stats { description: \"31\\000\" frame_rate: 90 width: 2560 height: 1440 } ";
+        Func<int,string,string> sample=(ms,s)=>eventAt(ms,prefix+s+suffix);
+        string two=sample(6500,panel+pico)+sample(7500,pico+panel);
+        var guard=new StreamWatch(origin);
+        Assert(!guard.TargetReady(two,now),"startup requires recent render, not just stats");
+        Assert(guard.Read(eventAt(7100,frame),now),"generic render marker present");
+        Assert(guard.TargetReady(two,now),"stable QHD next to laptop at either index");
+        Assert(guard.TargetReady(sample(6600,pico)+sample(7600,pico),now),"target-only QHD after promotion");
+        Assert(!guard.TargetReady(sample(6700,panel)+sample(7700,panel),now),"active laptop cannot authorize panel shutdown");
+        Assert(!guard.TargetReady(two+sample(7800,panel),now),"target gone while laptop is rendering");
+        Assert(!guard.TargetReady(sample(7200,pico)+sample(7200,pico),now),"duplicate does not count twice");
+        Assert(!guard.TargetReady(sample(7200,pico)+sample(7250,pico),now),"batched telemetry is not continuity");
+        Assert(!guard.TargetReady(sample(6400,pico)+sample(7400,pico.Replace("31","32")),now),"different streams");
+        Assert(!guard.TargetReady(sample(6400,pico+pico)+sample(7400,pico+pico),now),"ambiguous QHD");
+        Assert(!guard.TargetReady(two.Replace("frame_rate: 90","frame_rate: 0"),now),"zero frame rate");
+        Assert(!guard.TargetReady(two.Replace("kStreamingContentDesktop","other"),now),"not desktop video");
+        Assert(!guard.TargetReady(two.Replace("2560","3840"),now),"wrong width");
+        Assert(!guard.TargetReady(two.Replace("1440","2160"),now),"wrong height");
+        Assert(!guard.TargetReady(sample(2000,pico)+sample(3000,pico),now),"stale samples");
+        Assert(!guard.TargetReady(sample(8800,pico)+sample(9500,pico),now),"future samples");
+        Assert(!guard.TargetReady(sample(-50,pico)+sample(7450,pico),now),"pre-switch observations excluded");
+        Assert(!guard.TargetReady(two+sample(7700,pico.Replace("frame_rate: 90","frame_rate: 0")),now),"latest inactive target wins");
+        var partialStop=new StreamWatch(origin);
+        partialStop.Read(eventAt(7100,frame)+eventAt(7600,"StopDisplayStreaming: stop_all=0")+eventAt(7750,frame),now);
+        Assert(!partialStop.TargetReady(two,now),"per-display stop invalidates earlier startup proof");
+        var restarted=new StreamWatch(origin);
+        restarted.Read(eventAt(6550,"StopDisplayStreaming: no video stream existed")+eventAt(6900,"StartDisplayStreaming: {{display_id:")+eventAt(7100,frame),now);
+        Assert(!restarted.TargetReady(two,now),"both samples must follow the most recent stream start");
+        Assert(restarted.TargetReady(sample(7000,pico)+sample(7800,pico),now),"post-restart target is stable");
+        Assert(!guard.TargetReady(two,now.AddSeconds(8)),"old frame invalid");
+        Assert(!guard.TargetReady(sample(6600,pico)+sample(7600,pico)+"[partial data",now.AddSeconds(5)),"no partial stale acceptance");
+    }
+
     static void Main()
     {
         TestLanguage();
+        TestPromotion();
         foreach(string m in new[]{"keep","1440p","4k"})
             foreach(bool original in new[]{false,true})
                 Assert(PicoHeadsetOnly.Choose4K(m,original)==(m=="keep"?original:m=="4k"),"mode "+m);

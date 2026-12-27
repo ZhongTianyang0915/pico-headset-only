@@ -23,6 +23,7 @@ internal sealed class Layout
     internal bool OnlyPico { get { return n == 1 && pico >= 0; } }
     internal bool Is4K { get { return IsSize(3840,2160); } }
     internal bool IsQhd { get { return IsSize(2560,1440); } }
+    internal bool PanelIsQhd { get { return panel>=0 && Get(modes,Source(panel)+Width)==2560 && Get(modes,Source(panel)+Height)==1440; } }
     internal bool Pair {
         get { return n == 2 && HasPanel && pico >= 0 && Source(panel) != Source(pico); }
     }

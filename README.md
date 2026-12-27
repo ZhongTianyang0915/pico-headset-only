@@ -47,6 +47,14 @@ On the development laptop, switching straight from two displays to the 4K extens
 
 In an earlier 30-second trial, the app requested 4K **4.0 seconds after the panel went off**. The complete transition took about 14 seconds, including the primary display change. Hardware testing used Windows 11, Intel Arc B390, PICO Connect 20.6.7 and Space Pro over USB. Windows and PICO logs confirmed 4K streaming and timed restoration. **Dual 4K, physical unplug recovery and long-duration stability of this build remain unverified.**
 
+### Before the laptop screen goes dark
+
+Keep the virtual display visible in the headset. After making PICO primary, the tool waits at least five seconds and checks for repeated live 2560 × 1440 desktop video reports, even when the target is 4K. It also checks for recent rendering and validates the display layout again. If PICO is already primary, the checks begin after one second.
+
+If the tool cannot confirm virtual display video within about 15 seconds, it leaves the laptop screen on and attempts to restore the previous layout. Reconnect the virtual display in PICO Connect, verify the picture moves, then try again. If the laptop panel itself runs at 2560 × 1440, choose a different resolution on that panel first. The tool cannot safely distinguish two matching video sizes. Missing or incompatible PICO logs can also block a switch.
+
+This check reduces premature switches. It cannot restart a missing stream or verify what is visible inside your headset. The updated check was tested with synthetic events and offline replays.
+
 ### When the desktop is still
 
 After a real frame establishes the stream, a still desktop may produce no new render markers. The monitor now checks for recent clock replies and repeated, current desktop statistics from the same display at the active resolution. When both continue, the laptop panel stays off. A clock reply alone only covers a short gap. Statistics cannot trigger the initial switch or the 4K upgrade.
@@ -113,6 +121,14 @@ Independent utility. No affiliation with PICO or Microsoft.
 开发机上，直接从双屏切到仅保留 4K 虚拟屏时，三次未能及时重建串流。直接切到 1440p 也曾失败。新版先在两块屏幕都亮着时将 PICO 设为主屏，等待串流恢复后再关内屏。升至 4K 前至少等待 3.5 秒，检测到新串流启动后的两次画面更新，或至少两秒内持续出现三次画面更新，即可发出请求。画面仍有更新但不满足快速切换条件时，等待约 12 秒。重连宽限期后长时间没有画面更新，工具会尝试恢复内屏。
 
 此前在 Windows 11、Intel Arc B390、PICO 互联 20.6.7 和 Space Pro USB 连接环境下进行的 30 秒测试中，关内屏后约 **4 秒**发出 4K 请求。算上切换主屏，从启动到 4K 生效共约 14 秒。Windows 和 PICO 日志确认 4K 串流成功，计时结束后内屏恢复。**尚未验证双 4K、此版本的实际拔线恢复与长时间稳定性。**
+
+#### 内屏关闭前的检查
+
+请让虚拟屏在头显中保持可见。将 PICO 设为主屏后，工具会等待至少 5 秒。即使目标为 4K，也会先确认连续收到 2560 × 1440 虚拟屏的有效视频统计，同时核对近期渲染记录和显示布局。如果 PICO 已经是主屏，1 秒后开始检查。
+
+约 15 秒内无法确认时，工具会保留内屏，尝试还原原来的布局。请在 PICO 互联中重新连接虚拟屏，确认画面能更新后再试。内屏本身如果也是 2560 × 1440，请先把内屏改为其他分辨率，以免无法区分两路视频。PICO 日志缺失或格式不兼容也可能阻止切换。
+
+此项保护用于减少过早关屏，不能重启已经停止的串流，也无法验证头显里实际看到的画面。新版检查已通过模拟事件和离线回放测试。
 
 ### 画面静止时
 

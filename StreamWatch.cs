@@ -38,6 +38,66 @@ internal sealed class StreamWatch
         desktopToken=null;
         sampleTime=previousSample=DateTime.MinValue;
     }
+    // A generic render marker can belong to the laptop after a mode change.
+    // Before disabling it, require fresh, repeated evidence of the QHD target.
+    DateTime lastTransition;
+    static readonly System.Text.RegularExpressions.Regex PositiveRate =
+        new System.Text.RegularExpressions.Regex(@"\bframe_rate:\s*[1-9][0-9]{0,3}\b",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    internal bool TargetReady(string text,DateTime now)
+    {
+        DateTime since=boundary;
+        if(lastStart>since)since=lastStart;
+        if(lastStop>since)since=lastStop;
+        if(lastTransition>since)since=lastTransition;
+        if(lastFrame<=since || lastFrame>now || (now-lastFrame).TotalSeconds>=7)return false;
+        string token=null;
+        DateTime first=DateTime.MinValue,latest=DateTime.MinValue;
+        foreach(string line in text.Split('\n')){
+            if(line.Length<25 || line[0]!='[' ||
+               !line.Contains("NotifyReceiveEvent: receive event UpdateDesktopStreamingStatisticsEvent,") ||
+               !line.Contains("content_type: kStreamingContentDesktop"))continue;
+            DateTime at;
+            if(!DateTime.TryParseExact(line.Substring(1,23),"yyyy-MM-dd HH:mm:ss.fff",
+               CultureInfo.InvariantCulture,DateTimeStyles.None,out at) ||
+               at<=since || at>now || (now-at).TotalSeconds>4 || at<latest)continue;
+            string candidate=null;
+            int matches=0;
+            foreach(System.Text.RegularExpressions.Match m in Stats.Matches(line)){
+                if(m.Groups[2].Value!="2560" || m.Groups[3].Value!="1440")continue;
+                matches++;
+                if(PositiveRate.IsMatch(m.Value))candidate=m.Groups[1].Value;
+            }
+            if(matches!=1 || candidate==null){
+                token=null;first=DateTime.MinValue;latest=at;
+                continue;
+            }
+            if(candidate!=token || (at-latest).TotalMilliseconds>2000)first=at;
+            token=candidate;latest=at;
+        }
+        return token!=null && (latest-first).TotalMilliseconds>=650 &&
+            (now-latest).TotalMilliseconds<=1750;
+    }
+    internal bool ReadyToSwitch()
+    {
+        if(!Live())return false;
+        string root=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        foreach(string app in new[]{"PICO Connect TMP","PICO Connect"}){
+            string path=Path.Combine(root,app,"logs","pico_connect_sdk.log");
+            try{
+                using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+                    file.Position=Math.Max(0,file.Length-262144);
+                    using(var reader=new StreamReader(file)){
+                        string events=reader.ReadToEnd();
+                        // The log writer can keep the mtime stale while appending.
+                        // Trust the timestamps in complete desktop events instead.
+                        if(TargetReady(events,DateTime.Now))return true;
+                    }
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        return false;
+    }
     internal void ObserveStats(string text,DateTime now,int width,int height)
     {
         if(width!=boundWidth || height!=boundHeight) {
@@ -139,7 +199,8 @@ internal sealed class StreamWatch
             bool start=line.Contains("StartDisplayStreaming: {{display_id:") ||
                 (line.Contains("ProcessClientStartDisplayStreamingResponse: {request_id:") && line.Contains("Success"));
             bool frame=line.Contains("video_source_win.cpp") && line.Contains("ProcessRenderTexture:");
-            if(!frame&&!start&&!stop&&!clock)continue;
+            bool transition=line.Contains("StopDisplayStreaming: stop_all=0");
+            if(!frame&&!start&&!stop&&!clock&&!transition)continue;
             DateTime at;
             if(!DateTime.TryParseExact(line.Substring(1,23),"yyyy-MM-dd HH:mm:ss.fff",
                 CultureInfo.InvariantCulture,DateTimeStyles.None,out at))continue;
@@ -150,6 +211,7 @@ internal sealed class StreamWatch
                 fresh=0; continuous=0;
                 lastStart=lastFrame=lastClock=DateTime.MinValue;
             }
+            if(transition && at>lastTransition)lastTransition=at;
             if(clock && at>lastClock)lastClock=at;
             if(start && at>lastStart){lastStart=at;fresh=0;continuous=0;InvalidateDesktop();}
             if(frame && at>lastFrame && (lastStop==DateTime.MinValue || lastStart>lastStop))

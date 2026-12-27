@@ -167,6 +167,10 @@ internal static class PicoHeadsetOnly
         if(!layout.Pair)return T("Keep the laptop panel and one extended PICO virtual display. Disconnect other monitors.",
             "请只保留笔记本内屏和一块 PICO 虚拟扩展屏，断开其他显示器。",
             "請只保留筆電內建螢幕和一個 PICO 虛擬延伸螢幕，並拔除其他螢幕。");
+        if(layout.PanelIsQhd)return T(
+                    "Both displays are at 1440p. Use a different laptop resolution so the PICO stream can be identified.",
+                    "内屏和虚拟屏都是 1440p，无法区分两路视频。请先把内屏设成其他分辨率。",
+                    "內建螢幕和虛擬螢幕都是 1440p，無法辨識兩路影像。請先將內建螢幕設為其他解析度。");
         if(!layout.IsQhd && !layout.Is4K)return T("Set the virtual display to 1440p or 4K.",
             "请将虚拟屏幕设为 1440p 或 4K。","請將虛擬螢幕設為 1440p 或 4K。");
         if(!StreamWatch.Usb())return T("Connect Space Pro by USB.","请通过 USB 连接 Space Pro。","請透過 USB 連接 Space Pro。");
@@ -200,22 +204,37 @@ internal static class PicoHeadsetOnly
             if(!pair.Pair || !pair.SamePico(old) || !pair.IsQhd || pair.Single(true,true)!=0)
                 throw new UserFacingException(T("The virtual display must be at 1440p for the switch.",
                     "切换时虚拟屏幕需要处于 1440p。","切換時虛擬螢幕必須設為 1440p。"));
-            if(!pair.IsPrimary){
+            bool promoted=!pair.IsPrimary;
+            if(promoted){
                 if(pair.Promote(true)!=0 || pair.Promote(false)!=0)
                     throw new UserFacingException(T("Could not select PICO as primary.",
                         "无法将 PICO 设为主显示器。","無法將 PICO 設為主要螢幕。"));
                 Log("PICO primary, panel still on");
-                var settle=new StreamWatch(DateTime.Now);
-                for(int i=0;i<54;i++){
-                    if(Abort(stop))return;
-                    if(i>=16 && settle.Live())break;
-                    if(i==53){Log("no render after promotion");return;}
-                }
-                pair=new Layout();
-                Log("primary check"+pair.Summary);
-                if(!pair.Pair || !pair.SamePico(old) || !pair.IsPrimary || !pair.IsQhd || pair.Single(true,true)!=0)return;
             }
-            if(Abort(stop))return;
+            var settle=new StreamWatch(DateTime.Now);
+            var wait=Stopwatch.StartNew();
+            bool ready=false;
+            while(wait.ElapsedMilliseconds<15000){
+                if(Abort(stop))return;
+                if(wait.ElapsedMilliseconds<(promoted?5000:1000))continue;
+                if(!settle.ReadyToSwitch())continue;
+                pair=new Layout();
+                if(!pair.Pair || !pair.SamePico(old) || !pair.IsPrimary || !pair.IsQhd ||
+                   pair.PanelIsQhd || pair.Single(true,true)!=0){
+                    Log("startup blocked: display layout changed");
+                    return;
+                }
+                ready=true;break;
+            }
+            if(!ready){
+                Log("startup blocked: 1440p video unconfirmed, panel retained");
+                throw new UserFacingException(T(
+                    "PICO Connect did not confirm live video on the 1440p virtual display. The laptop screen was kept on. Reconnect the virtual display in the headset, check that its picture updates and try again.",
+                    "未能确认 1440p 虚拟屏正在传送画面，已保留笔记本内屏。请在头显的 PICO 互联中重新连接虚拟屏，确认画面能更新后再试。",
+                    "無法確認 1440p 虛擬螢幕正在傳送畫面，已保留筆電內建螢幕。請在頭戴裝置的 PICO 互聯中重新連接虛擬螢幕，確認畫面會更新後再試。"));
+            }
+            if(stop.WaitOne(0))return;
+            Log("primary check: 1440p video confirmed ms="+wait.ElapsedMilliseconds+pair.Summary);
             var watch=new StreamWatch(DateTime.Now);
             int rc=pair.Single(true,false);
             if(rc!=0)throw new UserFacingException(T("Display switch failed. ","显示切换失败。","螢幕切換失敗。")+rc);
