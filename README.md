@@ -64,7 +64,7 @@ USB loss, explicit stream termination and a loss of activity still lead to recov
 ## Troubleshooting and removal
 
 - If Check fails, confirm USB data mode and extended display mode. This build recognizes the PICO virtual monitor ID `BTD0001`, USB vendor `2D40` and product IDs `00C1`, `00C5`, `00CE`. Other headsets, Wi-Fi-only streaming and extra displays are outside the tested setup.
-- The tool reads recent render and clock markers from `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log`. It checks local desktop statistics in `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` or the equivalent PICO Connect folder. The utility does not transmit these logs. A PICO update, missing logs or delayed log writes may prevent switching or cause early restoration.
+- The tool checks system-wide `%PROGRAMDATA%\PICO Connect\logs\ps_server\ps_service.log` first and supports the older `%LOCALAPPDATA%` location. It uses timestamps in complete streaming events and keeps a single source for the entire switch. A recent stop in the shared log blocks fallback to an old session. It checks local desktop statistics in `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` or the equivalent PICO Connect folder. The utility does not transmit these logs. A PICO update, missing logs or delayed log writes may prevent switching or cause early restoration.
 - If F7 is taken, use **Toggle.cmd**. The optional shortcut script checks common shortcut locations and skips the hotkey on a detected conflict. The two shortcut launchers use Windows PowerShell with process-only execution policy bypass. They do not change the system policy.
 - The app and its recovery helper exit on restore. No administrator rights, network service or ADB login are required by this utility. The executable is unsigned. To build and test locally, run **Build.cmd** and **Run-Tests.cmd**. The offline tests never change the display layout.
 - To uninstall, restore the laptop, run **Remove-Shortcuts.cmd**, then delete the extracted folder. Settings and a local diagnostic log live in `%LOCALAPPDATA%\PicoHeadsetOnly`. Delete that folder only if you want to discard them.
@@ -139,7 +139,7 @@ USB 断开、明确停止串流或活动信号失效时仍会恢复内屏。**Te
 ### 排查和卸载
 
 - 请确认使用 USB 数据连接与扩展模式。当前识别虚拟屏幕型号 `BTD0001`，USB 厂商 ID 为 `2D40`，产品 ID 为 `00C1`、`00C5` 或 `00CE`。其他头显、纯无线串流及额外显示器不在测试范围内。
-- 工具读取 `%LOCALAPPDATA%\PICO Connect\logs\ps_server\ps_service.log` 中最近的画面更新及时钟记录，并检查 `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` 或 PICO Connect 同名目录中的桌面串流统计，不上传这些日志。PICO 互联升级、日志缺失或延迟写入都可能导致无法切换或提前恢复。
+- 工具优先检查 `%PROGRAMDATA%\PICO Connect\logs\ps_server\ps_service.log`，同时兼容旧版 `%LOCALAPPDATA%` 目录。根据完整事件的时间判断是否正在串流，本次切换和后续监测使用同一份服务日志。若共享日志显示刚刚停止串流，工具不会借用旧会话的画面记录。工具还会检查 `%APPDATA%\PICO Connect TMP\logs\pico_connect_sdk.log` 或 PICO Connect 同名目录中的桌面串流统计，不上传这些日志。PICO 互联升级、日志缺失或延迟写入都可能导致无法切换或提前恢复。
 - F7 被占用时请用 **Toggle.cmd**。快捷方式脚本检查常用位置，发现冲突时会跳过快捷键。安装和移除脚本仅为当前 Windows PowerShell 进程临时指定执行策略，不更改系统策略。
 - 恢复后程序和辅助进程都会退出。工具无需管理员权限、网络服务或 ADB 登录。程序未签名，可运行 **Build.cmd** 和 **Run-Tests.cmd** 在本地编译和测试。离线测试不会更改显示配置。
 - 卸载时先恢复内屏，运行 **Remove-Shortcuts.cmd**，再删除解压文件夹。偏好和诊断日志保存在 `%LOCALAPPDATA%\PicoHeadsetOnly`，如需清除可自行删除该文件夹。

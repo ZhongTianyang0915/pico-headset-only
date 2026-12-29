@@ -162,8 +162,9 @@ internal static class PicoHeadsetOnly
         }
         Layout.Recover();
     }
-    static string Check(Layout layout)
+    static string Check(Layout layout,out string servicePath)
     {
+        servicePath=null;
         if(!layout.Pair)return T("Keep the laptop panel and one extended PICO virtual display. Disconnect other monitors.",
             "请只保留笔记本内屏和一块 PICO 虚拟扩展屏，断开其他显示器。",
             "請只保留筆電內建螢幕和一個 PICO 虛擬延伸螢幕，並拔除其他螢幕。");
@@ -174,9 +175,11 @@ internal static class PicoHeadsetOnly
         if(!layout.IsQhd && !layout.Is4K)return T("Set the virtual display to 1440p or 4K.",
             "请将虚拟屏幕设为 1440p 或 4K。","請將虛擬螢幕設為 1440p 或 4K。");
         if(!StreamWatch.Usb())return T("Connect Space Pro by USB.","请通过 USB 连接 Space Pro。","請透過 USB 連接 Space Pro。");
-        if(!new StreamWatch(DateTime.MinValue).Live())return T("Start desktop streaming in PICO Connect. No recent render marker was found.",
-            "请在 PICO 互联中开始桌面串流。未找到近期画面记录。",
-            "請在 PICO Connect 開始桌面串流。目前找不到近期的畫面更新記錄。");
+        servicePath=StreamWatch.FindService();
+        if(servicePath==null)return T(
+            "No recent video records in either PICO Connect log location. Check desktop streaming and log access.",
+            "未在两个 PICO 互联日志位置找到近期画面记录。请检查桌面串流及日志读取权限。",
+            "在兩處 PICO 互聯記錄位置都找不到近期畫面。請檢查桌面串流和記錄檔讀取權限。");
         if(layout.Single(true,true)!=0 || layout.Single(false,true)!=0 || layout.Both(true)!=0 || layout.Promote(true)!=0 ||
             (layout.Is4K && layout.LowerVirtual(true)!=0))
             return T("Windows could not validate the switch. Start at 1440p.",
@@ -184,7 +187,7 @@ internal static class PicoHeadsetOnly
                 "Windows 無法驗證切換設定。請先將虛擬螢幕設為 1440p。");
         return null;
     }
-    static void Run(Layout old,EventWaitHandle stop,bool trial)
+    static void Run(Layout old,EventWaitHandle stop,bool trial,string servicePath)
     {
         bool pending=Choose4K(ReadMode(),old.Is4K);
         Log("starting"+old.Summary+" target4K="+pending+" trial="+trial);
@@ -211,7 +214,7 @@ internal static class PicoHeadsetOnly
                         "无法将 PICO 设为主显示器。","無法將 PICO 設為主要螢幕。"));
                 Log("PICO primary, panel still on");
             }
-            var settle=new StreamWatch(DateTime.Now);
+            var settle=new StreamWatch(DateTime.Now,servicePath);
             var wait=Stopwatch.StartNew();
             bool ready=false;
             while(wait.ElapsedMilliseconds<15000){
@@ -235,7 +238,7 @@ internal static class PicoHeadsetOnly
             }
             if(stop.WaitOne(0))return;
             Log("primary check: 1440p video confirmed ms="+wait.ElapsedMilliseconds+pair.Summary);
-            var watch=new StreamWatch(DateTime.Now);
+            var watch=new StreamWatch(DateTime.Now,servicePath);
             int rc=pair.Single(true,false);
             if(rc!=0)throw new UserFacingException(T("Display switch failed. ","显示切换失败。","螢幕切換失敗。")+rc);
             Stopwatch sw=Stopwatch.StartNew();
@@ -280,9 +283,10 @@ internal static class PicoHeadsetOnly
             language=AppLanguage.Resolve(AppLanguage.Read(LanguagePreference),CultureInfo.CurrentUICulture);
             if(cmd=="settings"){Settings();return 0;}
             if(cmd=="guard" && args.Length==2){Guard(int.Parse(args[1]));return 0;}
+            string servicePath;
             if(cmd=="check" || cmd=="probe"){
                 var layout=new Layout();
-                string result=Check(layout)??T("Ready for a trial.","可以开始测试。","可以開始測試。");
+                string result=Check(layout,out servicePath)??T("Ready for a trial.","可以开始测试。","可以開始測試。");
                 string mode=ReadMode();
                 Log(layout.Summary+Environment.NewLine+mode+Environment.NewLine+result);
                 if(cmd=="check"){
@@ -300,9 +304,9 @@ internal static class PicoHeadsetOnly
                 if(!fresh){stop.Set();return 0;}
                 if(cmd=="off"){Layout.Recover();return 0;}
                 var layout=new Layout();
-                string problem=Check(layout);
+                string problem=Check(layout,out servicePath);
                 if(problem!=null){Tell(problem);return 1;}
-                Run(layout,stop,cmd=="test");
+                Run(layout,stop,cmd=="test",servicePath);
             }
             return 0;
         }catch(Exception e){

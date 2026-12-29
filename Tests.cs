@@ -79,10 +79,72 @@ class Tests
         Assert(!guard.TargetReady(sample(6600,pico)+sample(7600,pico)+"[partial data",now.AddSeconds(5)),"no partial stale acceptance");
     }
 
+    static void TestServiceLogs()
+    {
+        var origin=new DateTime(2026,1,1);
+        var now=origin.AddSeconds(40);
+        Func<int,string,string> at=(s,text)=>"["+origin.AddSeconds(s).ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)+"] "+text+"\n";
+        const string frame="video_source_win.cpp:853 ProcessRenderTexture:";
+        const string start="StartDisplayStreaming: {{display_id:";
+        const string stop="StopDisplayStreaming: stop_all=1";
+        const string sync="clock_synchronization.cpp:444 ClockSync updated,";
+        string folder=Path.Combine(Path.GetTempPath(),"pico-log-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string common=Path.Combine(folder,"common.log"),user=Path.Combine(folder,"user.log");
+        Func<string> choose=()=>StreamWatch.FindService(common,user,now);
+        try{
+            Assert(choose()==null,"missing logs cannot enable a switch");
+            File.WriteAllText(user,at(1,frame));
+            File.WriteAllText(common,at(38,frame)+at(39,frame));
+            File.SetLastWriteTime(common,origin.AddDays(-2));
+            Assert(choose()==common,"live shared log with stale user log and stale file time");
+            File.WriteAllText(user,at(38,frame));
+            Assert(choose()==common,"prefer live common log when both are present");
+            File.WriteAllText(common,at(2,frame));
+            Assert(choose()==user,"ignore old shared log on a user installation");
+            File.Delete(common);
+            Assert(choose()==user,"legacy user log only");
+            File.WriteAllText(common,"");
+            Assert(choose()==user,"empty log does not mask a live legacy installation");
+            File.WriteAllText(common,at(51,frame)+"not a timestamp\n");
+            Assert(choose()==user,"ignore invalid timestamps");
+            File.WriteAllText(common,at(35,start)+at(36,frame)+at(38,stop));
+            File.WriteAllText(user,at(38,start)+at(39,frame));
+            Assert(choose()==null,"stopped common session cannot borrow a user stream");
+            File.AppendAllText(common,at(39,frame));
+            Assert(choose()==null,"stale user start cannot revive a stopped stream");
+            File.AppendAllText(common,at(39,start)+at(40,frame));
+            Assert(choose()==common,"new start on the same source");
+            File.WriteAllText(common,at(38,sync));
+            Assert(choose()==null,"clock alone cannot authorize a conflicting source");
+            File.WriteAllText(common,at(39,frame).TrimEnd());
+            File.WriteAllText(user,at(2,frame));
+            Assert(choose()==null,"partial marker waits for its newline");
+            File.AppendAllText(common,"\n");
+            Assert(choose()==common,"complete marker accepted");
+            var fixedSource=new StreamWatch(now,common);
+            Assert(!fixedSource.LiveAt(now),"new phase cannot reuse an earlier frame");
+            File.WriteAllText(common,at(41,start)+at(42,frame));
+            File.WriteAllText(user,at(43,stop));
+            Assert(fixedSource.LiveAt(origin.AddSeconds(43)) && fixedSource.Fresh==1,"other path cannot stop a bound stream");
+            Assert(fixedSource.LiveAt(origin.AddSeconds(43)) && fixedSource.Fresh==1,"no duplicate on reread");
+            File.Delete(common);
+            File.WriteAllText(user,at(51,start)+at(52,frame)+at(53,sync));
+            Assert(!fixedSource.LiveAt(origin.AddSeconds(53)),"no fallback after selected file disappears");
+            File.WriteAllText(common,at(54,frame));
+            Assert(fixedSource.LiveAt(origin.AddSeconds(54)),"resume after rotation on same path");
+            File.AppendAllText(common,at(55,stop)+at(56,frame));
+            Assert(!fixedSource.LiveAt(origin.AddSeconds(56)) && fixedSource.Fresh==0,"explicit stop wins after rotation");
+        }finally{
+            File.Delete(common);File.Delete(user);Directory.Delete(folder);
+        }
+    }
+
     static void Main()
     {
         TestLanguage();
         TestPromotion();
+        TestServiceLogs();
         foreach(string m in new[]{"keep","1440p","4k"})
             foreach(bool original in new[]{false,true})
                 Assert(PicoHeadsetOnly.Choose4K(m,original)==(m=="keep"?original:m=="4k"),"mode "+m);

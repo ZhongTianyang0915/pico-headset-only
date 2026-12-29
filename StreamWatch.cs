@@ -171,19 +171,53 @@ internal sealed class StreamWatch
     {
         return elapsed>18000 && elapsed-lastSeen>9000;
     }
-    internal bool Live()
+    // The service can write under ProgramData or the current user profile.
+    // Resolve once per activation. Each subsequent phase starts with fresh
+    // counters and reopens only the chosen path, including after rotation.
+    readonly string servicePath;
+    internal StreamWatch(DateTime after,string path) : this(after) { servicePath=path; }
+
+    internal static string FindService()
     {
-        string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            @"PICO Connect\logs\ps_server\ps_service.log");
+        const string log=@"PICO Connect\logs\ps_server\ps_service.log";
+        return FindService(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),log),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),log),
+            DateTime.Now);
+    }
+
+    internal static string FindService(string common,string user,DateTime now)
+    {
+        var shared=new StreamWatch(DateTime.MinValue,common);
+        if(shared.LiveAt(now))return common;
+        // A recently active service without a live frame may have stopped.
+        // Never revive it with a leftover frame or start from the other file.
+        DateTime cutoff=now.AddSeconds(-14);
+        if(shared.lastStop>=cutoff || shared.lastStart>=cutoff ||
+           shared.lastClock>=cutoff || shared.lastTransition>=cutoff)return null;
+        var legacy=new StreamWatch(DateTime.MinValue,user);
+        return legacy.LiveAt(now) ? user : null;
+    }
+
+    internal bool Live() { return LiveAt(DateTime.Now); }
+    internal bool LiveAt(DateTime now)
+    {
+        if(String.IsNullOrEmpty(servicePath))return false;
         try{
-            using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
-            {
+            using(var file=new FileStream(servicePath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
                 file.Position=Math.Max(0,file.Length-262144);
-                using(var reader=new StreamReader(file)) return Read(reader.ReadToEnd(),DateTime.Now);
+                using(var reader=new StreamReader(file)){
+                    string text=reader.ReadToEnd();
+                    int end=text.LastIndexOf('\n');
+                    if(end<0)return false;
+                    if(end+1<text.Length)text=text.Substring(0,end+1);
+                    return Read(text,now);
+                }
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
         return false;
     }
+
     // Process only render markers newer than this switch. Re-reading the
     // same chunk must not count old frames or replay an earlier stop event.
     internal bool Read(string text,DateTime now)
